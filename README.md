@@ -60,9 +60,12 @@ const ProxyUtil = require("webpack-hot-devserver");
 const webpackConfig = require("./webpack.config.js");
 
 // 创建代理工具实例（单例模式，多次 new 返回同一个实例）
-// 参数1: configPath - 配置文件路径，默认 "proxy.config.js"
-// 参数2: enableLog - 是否开启接口日志打印，默认 true
-const proxyUtil = new ProxyUtil("./proxy.config.js", true);
+// options.configPath - 配置文件路径，默认 "proxy.config.js"
+// options.enableLog - 是否开启接口日志打印，默认 true
+const proxyUtil = new ProxyUtil({
+  configPath: "./proxy.config.js",
+  enableLog: true,
+});
 
 // 创建 webpack 编译器
 const compiler = webpack(webpackConfig);
@@ -97,9 +100,12 @@ const ProxyUtil = require("webpack-hot-devserver");
 const app = express();
 
 // 创建代理工具实例（单例模式，多次 new 返回同一个实例）
-// 参数1: configPath - 配置文件路径，默认 "proxy.config.js"
-// 参数2: enableLog - 是否开启接口日志打印，默认 true
-const proxyUtil = new ProxyUtil("./proxy.config.js", true);
+// options.configPath - 配置文件路径，默认 "proxy.config.js"
+// options.enableLog - 是否开启接口日志打印，默认 true
+const proxyUtil = new ProxyUtil({
+  configPath: "./proxy.config.js",
+  enableLog: true,
+});
 
 // 使用动态代理中间件
 app.use(proxyUtil.createDynamicProxyMiddleware());
@@ -120,9 +126,15 @@ app.listen(8080, () => {
 const ProxyUtil = require("webpack-hot-devserver");
 
 // 使用单例模式，无论 new 多少次，都返回同一个实例
-const proxyUtil1 = new ProxyUtil("./proxy.config.js", true); // 开启日志
+const proxyUtil1 = new ProxyUtil({
+  configPath: "./proxy.config.js",
+  enableLog: true,
+}); // 开启日志
 const proxyUtil2 = new ProxyUtil(); // 返回同一个实例，使用默认配置
-const proxyUtil3 = new ProxyUtil("./custom.config.js", false); // 返回同一个实例，但配置只在首次 new 时生效
+const proxyUtil3 = new ProxyUtil({
+  configPath: "./custom.config.js",
+  enableLog: false,
+}); // 返回同一个实例，但配置只在首次 new 时生效
 
 console.log(proxyUtil1 === proxyUtil2); // true，同一个实例
 
@@ -140,13 +152,16 @@ const ProxyUtil = require("webpack-hot-devserver");
 const proxyUtil1 = new ProxyUtil();
 
 // 方式2: 只指定配置文件路径
-const proxyUtil2 = new ProxyUtil("./custom.config.js");
+const proxyUtil2 = new ProxyUtil({ configPath: "./custom.config.js" });
 
 // 方式3: 指定配置文件路径和是否开启日志
-const proxyUtil3 = new ProxyUtil("./custom.config.js", false); // 关闭接口日志打印
+const proxyUtil3 = new ProxyUtil({
+  configPath: "./custom.config.js",
+  enableLog: false,
+}); // 关闭接口日志打印
 
 // 方式4: 只指定是否开启日志（使用默认配置文件路径）
-const proxyUtil4 = new ProxyUtil(undefined, false); // 关闭日志，使用默认配置文件
+const proxyUtil4 = new ProxyUtil({ enableLog: false }); // 关闭日志，使用默认配置文件
 ```
 
 ## 配置说明

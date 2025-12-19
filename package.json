@@ -11,8 +11,7 @@
     "build": "gulp build",
     "build:dev": "gulp build:dev",
     "watch": "gulp watch",
-    "clean": "gulp clean",
-    "prepublishOnly": "npm run clean && npm run build"
+    "clean": "gulp clean"
   },
   "keywords": [
     "proxy",

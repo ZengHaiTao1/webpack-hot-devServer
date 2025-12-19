@@ -19,7 +19,8 @@ class ProxyUtil {
   middlewareCache = new Map();
   enableLog = true; // 是否开启接口日志打印
 
-  constructor(configPath = "proxy.config.js", enableLog = true) {
+  constructor(options = {}) {
+    const { configPath = "proxy.config.js", enableLog = true } = options;
     this.configPath = path.resolve(__dirname, configPath);
     this.enableLog = enableLog;
     this.loadConfig();
