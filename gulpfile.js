@@ -3,7 +3,6 @@ const babel = require("gulp-babel");
 const uglify = require("gulp-uglify");
 const rename = require("gulp-rename");
 const clean = require("gulp-clean");
-const sourcemaps = require("gulp-sourcemaps");
 const plumber = require("gulp-plumber");
 
 const paths = {
@@ -22,7 +21,6 @@ function buildProd() {
   return gulp
     .src(paths.entry)
     .pipe(plumber())
-    .pipe(sourcemaps.init())
     .pipe(babel())
     .pipe(
       uglify({
@@ -68,7 +66,6 @@ function buildProd() {
       })
     )
     .pipe(rename("index.js"))
-    .pipe(sourcemaps.write("."))
     .pipe(gulp.dest(paths.dist));
 }
 
@@ -77,10 +74,8 @@ function buildDev() {
   return gulp
     .src(paths.entry)
     .pipe(plumber())
-    .pipe(sourcemaps.init())
     .pipe(babel())
     .pipe(rename("index.js"))
-    .pipe(sourcemaps.write("."))
     .pipe(gulp.dest(paths.dist));
 }
 

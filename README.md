@@ -59,8 +59,10 @@ const WebpackDevServer = require("webpack-dev-server");
 const ProxyUtil = require("webpack-hot-devserver");
 const webpackConfig = require("./webpack.config.js");
 
-// 创建代理工具实例
-const proxyUtil = ProxyUtil.getInstance("./proxy.config.js");
+// 创建代理工具实例（单例模式，多次 new 返回同一个实例）
+// 参数1: configPath - 配置文件路径，默认 "proxy.config.js"
+// 参数2: enableLog - 是否开启接口日志打印，默认 true
+const proxyUtil = new ProxyUtil("./proxy.config.js", true);
 
 // 创建 webpack 编译器
 const compiler = webpack(webpackConfig);
@@ -68,10 +70,13 @@ const compiler = webpack(webpackConfig);
 // 创建开发服务器
 const server = new WebpackDevServer(
   {
-    // 其他 webpack-dev-server 配置...
-    onBeforeSetupMiddleware: (devServer) => {
-      // 使用动态代理中间件
-      devServer.app.use(proxyUtil.createDynamicProxyMiddleware());
+    //vue-cli 4.5
+    before: function (app) {
+      app.use(new ProxyUtil().createDynamicProxyMiddleware());
+    },
+    //vue-cli 5
+    onBeforeSetupMiddleware: function ({ app }) {
+      app.use(new ProxyUtil().createDynamicProxyMiddleware());
     },
   },
   compiler
@@ -91,8 +96,10 @@ const ProxyUtil = require("webpack-hot-devserver");
 
 const app = express();
 
-// 创建代理工具实例
-const proxyUtil = ProxyUtil.getInstance("./proxy.config.js");
+// 创建代理工具实例（单例模式，多次 new 返回同一个实例）
+// 参数1: configPath - 配置文件路径，默认 "proxy.config.js"
+// 参数2: enableLog - 是否开启接口日志打印，默认 true
+const proxyUtil = new ProxyUtil("./proxy.config.js", true);
 
 // 使用动态代理中间件
 app.use(proxyUtil.createDynamicProxyMiddleware());
@@ -112,25 +119,47 @@ app.listen(8080, () => {
 ```javascript
 const ProxyUtil = require("webpack-hot-devserver");
 
-// 使用单例模式，确保全局只有一个实例
-const proxyUtil = ProxyUtil.getInstance("./proxy.config.js");
+// 使用单例模式，无论 new 多少次，都返回同一个实例
+const proxyUtil1 = new ProxyUtil("./proxy.config.js", true); // 开启日志
+const proxyUtil2 = new ProxyUtil(); // 返回同一个实例，使用默认配置
+const proxyUtil3 = new ProxyUtil("./custom.config.js", false); // 返回同一个实例，但配置只在首次 new 时生效
+
+console.log(proxyUtil1 === proxyUtil2); // true，同一个实例
 
 // 获取当前代理配置
-const config = proxyUtil.getConfig();
+const config = proxyUtil1.getConfig();
 console.log("当前代理配置:", config);
+```
+
+### 5. 构造函数参数说明
+
+```javascript
+const ProxyUtil = require("webpack-hot-devserver");
+
+// 方式1: 使用默认配置（configPath: "proxy.config.js", enableLog: true）
+const proxyUtil1 = new ProxyUtil();
+
+// 方式2: 只指定配置文件路径
+const proxyUtil2 = new ProxyUtil("./custom.config.js");
+
+// 方式3: 指定配置文件路径和是否开启日志
+const proxyUtil3 = new ProxyUtil("./custom.config.js", false); // 关闭接口日志打印
+
+// 方式4: 只指定是否开启日志（使用默认配置文件路径）
+const proxyUtil4 = new ProxyUtil(undefined, false); // 关闭日志，使用默认配置文件
 ```
 
 ## 配置说明
 
 ### 代理配置选项
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `target` | `string` | 必填 | 目标服务器地址 |
-| `changeOrigin` | `boolean` | `true` | 是否改变请求头中的 origin |
-| `ws` | `boolean` | `true` | 是否支持 WebSocket 代理 |
-| `secure` | `boolean` | `true` | 是否验证 SSL 证书 |
-| `pathRewrite` | `object` | `{}` | 路径重写规则，键为正则表达式，值为替换字符串 |
+| 选项           | 类型      | 默认值 | 说明                                         |
+| -------------- | --------- | ------ | -------------------------------------------- |
+| `target`       | `string`  | 必填   | 目标服务器地址                               |
+| `changeOrigin` | `boolean` | `true` | 是否改变请求头中的 origin                    |
+| `ws`           | `boolean` | `true` | 是否支持 WebSocket 代理                      |
+| `secure`       | `boolean` | `true` | 是否验证 SSL 证书                            |
+| `pathRewrite`  | `object`  | `{}`   | 路径重写规则，键为正则表达式，值为替换字符串 |
 
 ### 路径重写示例
 

@@ -13,24 +13,17 @@ const createProxyMiddleware =
  * 支持运行时修改代理配置，无需重启服务
  */
 class ProxyUtil {
-  static instance = null;
-
   proxyConfig = {};
   watchTimer = null;
   configPath = null;
   middlewareCache = new Map();
+  enableLog = true; // 是否开启接口日志打印
 
-  constructor(configPath = "proxy.config.js") {
+  constructor(configPath = "proxy.config.js", enableLog = true) {
     this.configPath = path.resolve(__dirname, configPath);
+    this.enableLog = enableLog;
     this.loadConfig();
     this.watchConfigFile();
-  }
-
-  static getInstance(configPath) {
-    if (!ProxyUtil.instance) {
-      ProxyUtil.instance = new ProxyUtil(configPath);
-    }
-    return ProxyUtil.instance;
   }
 
   loadConfig() {
@@ -134,12 +127,15 @@ class ProxyUtil {
           proxyReq.setHeader("Pragma", "no-cache");
           proxyReq.setHeader("Expires", "0");
 
-          console.log(chalk.gray(`[接口请求] ${req.method} `));
-          console.log(chalk.cyan(`原始路径---------→ ${req.originalUrl}`));
-          console.log(
-            chalk.green(`实际路径---------→ ${target}${proxyReq.path}`)
-          );
-          console.log();
+          // 根据 enableLog 控制是否打印日志
+          if (self.enableLog) {
+            console.log(chalk.gray(`[接口请求] ${req.method} `));
+            console.log(chalk.cyan(`原始路径---------→ ${req.originalUrl}`));
+            console.log(
+              chalk.green(`实际路径---------→ ${target}${proxyReq.path}`)
+            );
+            console.log();
+          }
         },
 
         onProxyRes: function (proxyRes, req, res) {
@@ -177,32 +173,55 @@ class ProxyUtil {
         return next();
       }
 
+      // 检测 WebSocket 升级请求
+      const isWebSocket =
+        req.headers.upgrade &&
+        req.headers.upgrade.toLowerCase() === "websocket";
+
       const currentConfig = self.getConfig();
       let matched = false;
 
       for (const context of Object.keys(currentConfig)) {
-        if (req.url.startsWith(context)) {
-          matched = true;
-          const config = currentConfig[context];
+        // 检查前缀是否匹配，不匹配则跳过当前配置项
+        if (!req.url.startsWith(context)) {
+          continue;
+        }
 
-          let proxyMiddleware = self.middlewareCache.get(context);
+        matched = true;
+        const config = currentConfig[context];
 
-          if (!proxyMiddleware) {
-            proxyMiddleware = createProxyMiddleware({
-              target: config.target,
-              changeOrigin: config.changeOrigin !== false,
-              ws: config.ws !== false,
-              secure: config.secure !== false,
-              pathRewrite: config.pathRewrite,
+        // 如果是 WebSocket 请求，但配置中禁用了 WebSocket，则跳过代理
+        if (isWebSocket && config.ws === false) {
+          if (self.enableLog) {
+            console.log(
+              chalk.yellow(
+                `[WebSocket] 跳过代理: ${req.url} (配置中 ws: false)`
+              )
+            );
+          }
+          return next();
+        }
 
-              onProxyReq: function (proxyReq, req) {
-                proxyReq.setHeader(
-                  "Cache-Control",
-                  "no-cache, no-store, must-revalidate"
-                );
-                proxyReq.setHeader("Pragma", "no-cache");
-                proxyReq.setHeader("Expires", "0");
+        let proxyMiddleware = self.middlewareCache.get(context);
 
+        if (!proxyMiddleware) {
+          proxyMiddleware = createProxyMiddleware({
+            target: config.target,
+            changeOrigin: config.changeOrigin !== false,
+            ws: config.ws !== false,
+            secure: config.secure !== false,
+            pathRewrite: config.pathRewrite,
+
+            onProxyReq: function (proxyReq, req) {
+              proxyReq.setHeader(
+                "Cache-Control",
+                "no-cache, no-store, must-revalidate"
+              );
+              proxyReq.setHeader("Pragma", "no-cache");
+              proxyReq.setHeader("Expires", "0");
+
+              // 根据 enableLog 控制是否打印日志
+              if (self.enableLog) {
                 console.log(chalk.gray(`[接口请求] ${req.method} `));
                 console.log(
                   chalk.cyan(`原始路径---------→ ${req.originalUrl}`)
@@ -213,36 +232,46 @@ class ProxyUtil {
                   )
                 );
                 console.log();
-              },
+              }
+            },
 
-              onProxyRes: function (proxyRes) {
-                proxyRes.headers["Cache-Control"] =
-                  "no-cache, no-store, must-revalidate, proxy-revalidate";
-                proxyRes.headers["Pragma"] = "no-cache";
-                proxyRes.headers["Expires"] = "0";
-                proxyRes.headers["Surrogate-Control"] = "no-store";
-                proxyRes.headers["X-Proxy-Time"] = Date.now().toString();
-              },
+            onProxyRes: function (proxyRes) {
+              proxyRes.headers["Cache-Control"] =
+                "no-cache, no-store, must-revalidate, proxy-revalidate";
+              proxyRes.headers["Pragma"] = "no-cache";
+              proxyRes.headers["Expires"] = "0";
+              proxyRes.headers["Surrogate-Control"] = "no-store";
+              proxyRes.headers["X-Proxy-Time"] = Date.now().toString();
+            },
 
-              onError: function (err, req, res) {
-                console.error(
-                  chalk.red(`[Dynamic Proxy Error] ${req.url}:`),
-                  err.message
-                );
-                res.writeHead(500, { "Content-Type": "text/plain" });
-                res.end("Proxy Error: " + err.message);
-              },
-            });
+            onError: function (err, req, res) {
+              console.error(
+                chalk.red(`[Dynamic Proxy Error] ${req.url}:`),
+                err.message
+              );
+              res.writeHead(500, { "Content-Type": "text/plain" });
+              res.end("Proxy Error: " + err.message);
+            },
+          });
 
-            self.middlewareCache.set(context, proxyMiddleware);
-          }
-
-          return proxyMiddleware(req, res, next);
+          self.middlewareCache.set(context, proxyMiddleware);
         }
+
+        return proxyMiddleware(req, res, next);
       }
 
+      // 如果没有匹配到代理配置，直接放行（WebSocket 和普通请求都放行）
       if (!matched) {
-        next();
+        if (self.enableLog && isWebSocket) {
+          console.log(
+            chalk.blue(`[WebSocket] 不在代理配置中，直接放行: ${req.url}`)
+          );
+        } else {
+          console.log(
+            chalk.blue(`[普通请求] 不在代理配置中，直接放行: ${req.url}`)
+          );
+        }
+        return next();
       }
     };
   }
