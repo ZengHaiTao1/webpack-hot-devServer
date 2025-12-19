@@ -9,6 +9,26 @@ const createProxyMiddleware =
     : HttpProxyMiddleware.createProxyMiddleware;
 
 /**
+ * 查找项目根目录（从当前工作目录向上查找包含 package.json 的目录）
+ * 用于找到安装此包的项目根目录
+ */
+function findProjectRoot() {
+  let currentPath = process.cwd();
+  const root = path.parse(currentPath).root;
+
+  while (currentPath !== root) {
+    const packageJsonPath = path.join(currentPath, "package.json");
+    if (fs.existsSync(packageJsonPath)) {
+      return currentPath;
+    }
+    currentPath = path.dirname(currentPath);
+  }
+
+  // 如果找不到 package.json，返回当前工作目录
+  return process.cwd();
+}
+
+/**
  * 动态代理配置工具
  * 支持运行时修改代理配置，无需重启服务
  */
@@ -21,7 +41,10 @@ class ProxyUtil {
 
   constructor(options = {}) {
     const { configPath = "proxy.config.js", enableLog = true } = options;
-    this.configPath = path.resolve(__dirname, configPath);
+    const projectRoot = findProjectRoot();
+    this.configPath = path.isAbsolute(configPath)
+      ? configPath
+      : path.resolve(projectRoot, configPath);
     this.enableLog = enableLog;
     this.loadConfig();
     this.watchConfigFile();

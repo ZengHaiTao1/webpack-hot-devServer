@@ -59,8 +59,8 @@ const WebpackDevServer = require("webpack-dev-server");
 const ProxyUtil = require("webpack-hot-devserver");
 const webpackConfig = require("./webpack.config.js");
 
-// 创建代理工具实例（单例模式，多次 new 返回同一个实例）
-// options.configPath - 配置文件路径，默认 "proxy.config.js"
+// 创建代理工具实例
+// options.configPath - 配置文件路径，默认 "proxy.config.js"（从项目根目录查找）
 // options.enableLog - 是否开启接口日志打印，默认 true
 const proxyUtil = new ProxyUtil({
   configPath: "./proxy.config.js",
@@ -99,8 +99,8 @@ const ProxyUtil = require("webpack-hot-devserver");
 
 const app = express();
 
-// 创建代理工具实例（单例模式，多次 new 返回同一个实例）
-// options.configPath - 配置文件路径，默认 "proxy.config.js"
+// 创建代理工具实例
+// options.configPath - 配置文件路径，默认 "proxy.config.js"（从项目根目录查找）
 // options.enableLog - 是否开启接口日志打印，默认 true
 const proxyUtil = new ProxyUtil({
   configPath: "./proxy.config.js",
@@ -120,30 +120,7 @@ app.listen(8080, () => {
 });
 ```
 
-### 4. 单例模式使用
-
-```javascript
-const ProxyUtil = require("webpack-hot-devserver");
-
-// 使用单例模式，无论 new 多少次，都返回同一个实例
-const proxyUtil1 = new ProxyUtil({
-  configPath: "./proxy.config.js",
-  enableLog: true,
-}); // 开启日志
-const proxyUtil2 = new ProxyUtil(); // 返回同一个实例，使用默认配置
-const proxyUtil3 = new ProxyUtil({
-  configPath: "./custom.config.js",
-  enableLog: false,
-}); // 返回同一个实例，但配置只在首次 new 时生效
-
-console.log(proxyUtil1 === proxyUtil2); // true，同一个实例
-
-// 获取当前代理配置
-const config = proxyUtil1.getConfig();
-console.log("当前代理配置:", config);
-```
-
-### 5. 构造函数参数说明
+### 4. 构造函数参数说明
 
 ```javascript
 const ProxyUtil = require("webpack-hot-devserver");
