@@ -1,0 +1,52 @@
+# Source files (源代码目录，不发布)
+src/
+*.js
+!dist/**/*.js
+gulpfile.js
+*.config.js
+.babelrc
+.babelrc.js
+babel.config.js
+
+# Development files
+.vscode/
+.idea/
+*.md
+!README.md
+.gitignore
+.npmignore
+
+# Build tools and configs
+webpack.config.js
+rollup.config.js
+tsconfig.json
+.eslintrc*
+.prettierrc*
+
+# Testing
+test/
+tests/
+__tests__/
+*.test.js
+*.spec.js
+coverage/
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+.circleci/
+
+# Environment
+.env
+.env.example
+.env.local
+
+# Development dependencies (node_modules 会自动排除)
+node_modules/
+
+# Build artifacts (只发布 dist 目录)
+build/
+*.map
+!dist/**/*.map
+
