@@ -1,6 +1,6 @@
 {
   "name": "webpack-hot-devserver",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "动态代理配置工具，支持运行时修改代理配置，无需重启服务",
   "main": "dist/index.js",
   "files": [
