@@ -21,7 +21,7 @@
     "动态代理",
     "热更新"
   ],
-  "author": "",
+  "author": "zht",
   "license": "MIT",
   "dependencies": {
     "chalk": "^4.1.2",
