@@ -173,7 +173,22 @@ class ProxyUtil {
         },
 
         onError: function (err, req, res) {
+          // 忽略 WebSocket 连接重置错误（这些通常是正常的连接关闭）
+          if (
+            err.code === "ECONNRESET" &&
+            req.headers.upgrade === "websocket"
+          ) {
+            if (self.enableLog) {
+              console.log(chalk.gray(`[WebSocket] 连接已关闭: ${req.url}`));
+            }
+            return;
+          }
+
           console.error(chalk.red(`[Proxy Error] ${req.url}:`), err.message);
+          if (res && !res.headersSent) {
+            res.writeHead(500, { "Content-Type": "text/plain" });
+            res.end("Proxy Error: " + err.message);
+          }
         },
       };
     });
@@ -269,12 +284,44 @@ class ProxyUtil {
             },
 
             onError: function (err, req, res) {
+              // 忽略 WebSocket 连接重置错误（这些通常是正常的连接关闭）
+              if (
+                err.code === "ECONNRESET" &&
+                req.headers.upgrade === "websocket"
+              ) {
+                if (self.enableLog) {
+                  console.log(chalk.gray(`[WebSocket] 连接已关闭: ${req.url}`));
+                }
+                return;
+              }
+
               console.error(
                 chalk.red(`[Dynamic Proxy Error] ${req.url}:`),
                 err.message
               );
-              res.writeHead(500, { "Content-Type": "text/plain" });
-              res.end("Proxy Error: " + err.message);
+              if (res && !res.headersSent) {
+                res.writeHead(500, { "Content-Type": "text/plain" });
+                res.end("Proxy Error: " + err.message);
+              }
+            },
+
+            // WebSocket 错误处理
+            onProxyWsError: function (err, req, socket) {
+              // 忽略常见的 WebSocket 连接重置错误
+              if (err.code === "ECONNRESET" || err.code === "EPIPE") {
+                if (self.enableLog) {
+                  console.log(chalk.gray(`[WebSocket] 连接已关闭: ${req.url}`));
+                }
+                return;
+              }
+
+              // 其他 WebSocket 错误才打印
+              if (self.enableLog) {
+                console.error(
+                  chalk.yellow(`[WebSocket Error] ${req.url}:`),
+                  err.message
+                );
+              }
             },
           });
 
