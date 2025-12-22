@@ -1,16 +1,15 @@
 # webpack-hot-devserver
 
-一个支持动态代理配置的工具包，可以在运行时修改代理配置而无需重启服务。
+支持运行时修改代理配置且无需重启服务的轻量工具，适用于 webpack-dev-server / Express 等 Node.js 场景。
 
 ## 功能特性
 
-- ✅ **动态代理配置** - 支持运行时修改代理配置，无需重启服务
-- ✅ **配置文件监听** - 自动监听配置文件变化并重新加载
-- ✅ **代理中间件缓存** - 智能缓存代理中间件，提升性能
-- ✅ **详细日志输出** - 使用彩色日志清晰显示代理请求信息
-- ✅ **热更新支持** - 自动忽略 webpack 热更新请求
-- ✅ **路径重写** - 支持灵活的路径重写规则
-- ✅ **WebSocket 支持** - 支持 WebSocket 代理
+- ✅ **动态热加载**：监听并自动重载 `proxy.config.js`
+- ✅ **向上查找配置**：从当前工作目录向上寻找层级最高的 `proxy.config.js`
+- ✅ **中间件缓存**：为每个前缀缓存代理中间件，避免重复创建
+- ✅ **日志与调试**：彩色日志展示原始路径与实际代理路径
+- ✅ **热更新友好**：自动跳过 HMR 请求 (`sockjs-node`、`.hot-update.`、`/__webpack_hmr`)
+- ✅ **WebSocket 支持**：按需代理，未匹配的 WS 请求放行给开发服务器
 
 ## 安装
 
@@ -18,132 +17,87 @@
 npm install webpack-hot-devserver
 ```
 
-## 使用方法
+## 快速开始
 
-### 1. 创建代理配置文件
-
-在项目根目录创建 `proxy.config.js` 文件：
+1. 在项目根目录（或任意上层）创建 `proxy.config.js`：
 
 ```javascript
 module.exports = {
-  // 代理路径前缀
   "/api": {
-    // 目标服务器地址
     target: "http://localhost:3000",
-    // 是否改变请求头中的 origin
     changeOrigin: true,
-    // 是否支持 WebSocket
     ws: true,
-    // 是否验证 SSL 证书
     secure: false,
-    // 路径重写规则
-    pathRewrite: {
-      "^/api": "", // 将 /api 前缀移除
-    },
+    pathRewrite: { "^/api": "" },
   },
   "/upload": {
     target: "http://localhost:4000",
     changeOrigin: true,
-    pathRewrite: {
-      "^/upload": "/files", // 将 /upload 重写为 /files
-    },
+    pathRewrite: { "^/upload": "/files" },
   },
 };
 ```
 
-### 2. 在 webpack-dev-server 中使用
+2. 在 webpack-dev-server 中使用
 
 ```javascript
 const webpack = require("webpack");
 const WebpackDevServer = require("webpack-dev-server");
 const ProxyUtil = require("webpack-hot-devserver");
-const webpackConfig = require("./webpack.config.js");
+const config = require("./webpack.config.js");
 
-// 创建代理工具实例
-// options.configPath - 配置文件路径，默认 "proxy.config.js"（从项目根目录查找）
-// options.enableLog - 是否开启接口日志打印，默认 true
-const proxyUtil = new ProxyUtil({
-  configPath: "./proxy.config.js",
-  enableLog: true,
-});
+const compiler = webpack(config);
+const proxyUtil = new ProxyUtil();
 
-// 创建 webpack 编译器
-const compiler = webpack(webpackConfig);
-
-// 创建开发服务器
 const server = new WebpackDevServer(
   {
-    //vue-cli 4.5
-    before: function (app) {
-      app.use(new ProxyUtil().createDynamicProxyMiddleware());
+    // Vue CLI 4.5
+    before(app) {
+      app.use(proxyUtil.createDynamicProxyMiddleware());
     },
-    //vue-cli 5
-    onBeforeSetupMiddleware: function ({ app }) {
-      app.use(new ProxyUtil().createDynamicProxyMiddleware());
+    // Vue CLI 5 / 原生用法
+    onBeforeSetupMiddleware({ app }) {
+      app.use(proxyUtil.createDynamicProxyMiddleware());
     },
   },
   compiler
 );
 
-// 启动服务器
-server.startCallback(() => {
-  console.log("开发服务器已启动");
-});
+server.startCallback(() => console.log("开发服务器已启动"));
 ```
 
-### 3. 在 Express 中使用
+3. 在 Express 中使用
 
 ```javascript
 const express = require("express");
 const ProxyUtil = require("webpack-hot-devserver");
 
 const app = express();
+const proxyUtil = new ProxyUtil();
 
-// 创建代理工具实例
-// options.configPath - 配置文件路径，默认 "proxy.config.js"（从项目根目录查找）
-// options.enableLog - 是否开启接口日志打印，默认 true
-const proxyUtil = new ProxyUtil({
-  configPath: "./proxy.config.js",
-  enableLog: true,
-});
-
-// 使用动态代理中间件
 app.use(proxyUtil.createDynamicProxyMiddleware());
 
-// 其他路由...
-app.get("/", (req, res) => {
-  res.send("Hello World");
-});
+app.get("/", (req, res) => res.send("Hello World"));
 
 app.listen(8080, () => {
   console.log("服务器运行在 http://localhost:8080");
 });
 ```
 
-### 4. 构造函数参数说明
+## API
 
-```javascript
-const ProxyUtil = require("webpack-hot-devserver");
+- `new ProxyUtil()`
+  - 自动从当前工作目录向上查找层级最高的 `proxy.config.js`
+  - 创建时会立即加载配置并开始监听变更
+- `proxyUtil.getConfig()`
+  - 获取当前内存中的代理配置对象
+- `proxyUtil.createDynamicProxyMiddleware()`
+  - 返回可直接用于 Express / webpack-dev-server 的中间件
+  - 命中前缀时动态创建并缓存对应的代理中间件
 
-// 方式1: 使用默认配置（configPath: "proxy.config.js", enableLog: true）
-const proxyUtil1 = new ProxyUtil();
+> 说明：当前版本不再接收构造函数参数（如 `configPath`、`enableLog`）；配置路径由内部自动解析。
 
-// 方式2: 只指定配置文件路径
-const proxyUtil2 = new ProxyUtil({ configPath: "./custom.config.js" });
-
-// 方式3: 指定配置文件路径和是否开启日志
-const proxyUtil3 = new ProxyUtil({
-  configPath: "./custom.config.js",
-  enableLog: false,
-}); // 关闭接口日志打印
-
-// 方式4: 只指定是否开启日志（使用默认配置文件路径）
-const proxyUtil4 = new ProxyUtil({ enableLog: false }); // 关闭日志，使用默认配置文件
-```
-
-## 配置说明
-
-### 代理配置选项
+## 配置选项
 
 | 选项           | 类型      | 默认值 | 说明                                         |
 | -------------- | --------- | ------ | -------------------------------------------- |
@@ -157,76 +111,34 @@ const proxyUtil4 = new ProxyUtil({ enableLog: false }); // 关闭日志，使用
 
 ```javascript
 pathRewrite: {
-  "^/api/v1": "/api",        // /api/v1/users -> /api/users
-  "^/old": "/new",           // /old/path -> /new/path
-  "^/remove": "",            // /remove/prefix -> /prefix
+  "^/api/v1": "/api",  // /api/v1/users -> /api/users
+  "^/old": "/new",     // /old/path -> /new/path
+  "^/remove": "",      // /remove/prefix -> /prefix
 }
-```
-
-## 开发
-
-### 安装依赖
-
-```bash
-npm install
-```
-
-### 构建命令
-
-```bash
-# 构建生产版本（压缩）
-npm run build
-
-# 构建开发版本（不压缩，包含 sourcemap）
-npm run build:dev
-
-# 监听文件变化自动构建
-npm run watch
-
-# 清理构建目录
-npm run clean
-```
-
-### 项目结构
-
-```
-webpack-hot-devserver/
-├── src/              # 源代码目录
-│   └── index.js      # 主入口文件
-├── dist/             # 构建输出目录
-├── gulpfile.js       # Gulp 构建配置
-├── package.json      # 项目配置
-└── README.md         # 使用说明
 ```
 
 ## 工作原理
 
-1. **配置文件监听**: 使用 Node.js 的 `fs.watch` API 监听配置文件变化
-2. **动态加载配置**: 当配置文件变化时，清除 require 缓存并重新加载配置
-3. **中间件缓存**: 使用 Map 缓存已创建的代理中间件，提升性能
-4. **请求匹配**: 根据请求路径前缀匹配对应的代理规则
-5. **热更新过滤**: 自动过滤 webpack 热更新相关请求，避免代理干扰
+1. 使用 `fs.watch` 监听 `proxy.config.js`，变更后清除 require 缓存并重载
+2. 根据请求前缀匹配规则，动态创建并缓存代理中间件
+3. 对 WebSocket 请求仅在配置匹配时代理，其他情况直接放行
+4. 为请求/响应添加无缓存头与时间戳，打印彩色调试日志
 
 ## 注意事项
 
-1. **配置文件路径**: 确保配置文件路径正确，支持相对路径和绝对路径
-2. **配置文件格式**: 配置文件必须使用 CommonJS 格式（`module.exports`）
-3. **Node.js 版本**: 建议使用 Node.js 12 或更高版本
-4. **依赖安装**: 确保已安装 `chalk` 和 `http-proxy-middleware` 依赖
+- 确保存在 `proxy.config.js`（缺失会直接抛错），需采用 CommonJS 导出
+- 建议 Node.js 12+，并确保已安装 `chalk`、`http-proxy-middleware`
+- 代理日志默认开启；如需静默可自行在外部包裹自定义日志逻辑
 
-## 常见问题
+## 开发
 
-### Q: 修改配置文件后没有生效？
-
-A: 确保配置文件路径正确，并且文件保存成功。可以查看控制台是否有配置加载成功的提示。
-
-### Q: 如何调试代理请求？
-
-A: 工具会自动输出详细的请求日志，包括原始路径和实际代理路径，方便调试。
-
-### Q: 支持多个代理配置吗？
-
-A: 支持，可以在配置文件中定义多个代理路径前缀，每个前缀对应一个代理规则。
+```bash
+npm install
+npm run build       # 生产（压缩）
+npm run build:dev   # 开发（含 sourcemap）
+npm run watch       # 监听构建
+npm run clean       # 清理 dist
+```
 
 ## License
 
