@@ -9,26 +9,6 @@ const createProxyMiddleware =
     : HttpProxyMiddleware.createProxyMiddleware;
 
 /**
- * 查找项目根目录（从当前工作目录向上查找包含 package.json 的目录）
- * 用于找到安装此包的项目根目录
- */
-function findProjectRoot() {
-  let currentPath = process.cwd();
-  const root = path.parse(currentPath).root;
-
-  while (currentPath !== root) {
-    const packageJsonPath = path.join(currentPath, "package.json");
-    if (fs.existsSync(packageJsonPath)) {
-      return currentPath;
-    }
-    currentPath = path.dirname(currentPath);
-  }
-
-  // 如果找不到 package.json，返回当前工作目录
-  return process.cwd();
-}
-
-/**
  * 动态代理配置工具
  * 支持运行时修改代理配置，无需重启服务
  */
@@ -37,17 +17,40 @@ class ProxyUtil {
   watchTimer = null;
   configPath = null;
   middlewareCache = new Map();
-  enableLog = true; // 是否开启接口日志打印
 
-  constructor(options = {}) {
-    const { configPath = "proxy.config.js", enableLog = true } = options;
-    const projectRoot = findProjectRoot();
-    this.configPath = path.isAbsolute(configPath)
-      ? configPath
-      : path.resolve(projectRoot, configPath);
-    this.enableLog = enableLog;
+  constructor() {
+    this.configPath = this.resolveProjectProxyConfig();
     this.loadConfig();
     this.watchConfigFile();
+  }
+
+  /**
+   * 寻找项目根目录下的 proxy.config.js。
+   * 会从当前工作目录一路向上查找，返回层级最高的那一个。
+   */
+  resolveProjectProxyConfig() {
+    let currentDir = process.cwd();
+    let topMostConfig = null;
+
+    while (true) {
+      const candidate = path.join(currentDir, "proxy.config.js");
+      if (fs.existsSync(candidate)) {
+        topMostConfig = candidate;
+      }
+
+      const parentDir = path.dirname(currentDir);
+      if (parentDir === currentDir) {
+        break;
+      }
+      currentDir = parentDir;
+    }
+
+    if (topMostConfig) {
+      return topMostConfig;
+    }
+
+    // 保持与原有行为一致，抛出明确错误提示
+    throw new Error("未找到项目根目录的 proxy.config.js 文件");
   }
 
   loadConfig() {
@@ -151,15 +154,12 @@ class ProxyUtil {
           proxyReq.setHeader("Pragma", "no-cache");
           proxyReq.setHeader("Expires", "0");
 
-          // 根据 enableLog 控制是否打印日志
-          if (self.enableLog) {
-            console.log(chalk.gray(`[接口请求] ${req.method} `));
-            console.log(chalk.cyan(`原始路径---------→ ${req.originalUrl}`));
-            console.log(
-              chalk.green(`实际路径---------→ ${target}${proxyReq.path}`)
-            );
-            console.log();
-          }
+          console.log(chalk.gray(`[接口请求] ${req.method} `));
+          console.log(chalk.cyan(`原始路径---------→ ${req.originalUrl}`));
+          console.log(
+            chalk.green(`实际路径---------→ ${target}${proxyReq.path}`)
+          );
+          console.log();
         },
 
         onProxyRes: function (proxyRes, req, res) {
@@ -173,22 +173,7 @@ class ProxyUtil {
         },
 
         onError: function (err, req, res) {
-          // 忽略 WebSocket 连接重置错误（这些通常是正常的连接关闭）
-          if (
-            err.code === "ECONNRESET" &&
-            req.headers.upgrade === "websocket"
-          ) {
-            if (self.enableLog) {
-              console.log(chalk.gray(`[WebSocket] 连接已关闭: ${req.url}`));
-            }
-            return;
-          }
-
           console.error(chalk.red(`[Proxy Error] ${req.url}:`), err.message);
-          if (res && !res.headersSent) {
-            res.writeHead(500, { "Content-Type": "text/plain" });
-            res.end("Proxy Error: " + err.message);
-          }
         },
       };
     });
@@ -212,55 +197,57 @@ class ProxyUtil {
         return next();
       }
 
-      // 检测 WebSocket 升级请求
-      const isWebSocket =
-        req.headers.upgrade &&
-        req.headers.upgrade.toLowerCase() === "websocket";
+      // 检查是否是 WebSocket 升级请求
+      const isWebSocketUpgrade =
+        req.headers.upgrade === "websocket" ||
+        req.headers.connection?.toLowerCase().includes("upgrade");
 
       const currentConfig = self.getConfig();
       let matched = false;
 
-      for (const context of Object.keys(currentConfig)) {
-        // 检查前缀是否匹配，不匹配则跳过当前配置项
-        if (!req.url.startsWith(context)) {
-          continue;
+      // 对于 WebSocket 请求，如果不在代理配置中，直接放行（让 webpack-dev-server 处理）
+      if (isWebSocketUpgrade) {
+        for (const context of Object.keys(currentConfig)) {
+          if (req.url.startsWith(context)) {
+            matched = true;
+            break;
+          }
         }
 
-        matched = true;
-        const config = currentConfig[context];
-
-        // 如果是 WebSocket 请求，但配置中禁用了 WebSocket，则跳过代理
-        if (isWebSocket && config.ws === false) {
-          if (self.enableLog) {
-            console.log(
-              chalk.yellow(
-                `[WebSocket] 跳过代理: ${req.url} (配置中 ws: false)`
-              )
-            );
-          }
+        // 如果 WebSocket 请求不在代理配置中，直接放行
+        if (!matched) {
           return next();
         }
+      }
 
-        let proxyMiddleware = self.middlewareCache.get(context);
+      for (const context of Object.keys(currentConfig)) {
+        if (req.url.startsWith(context)) {
+          matched = true;
+          const config = currentConfig[context];
 
-        if (!proxyMiddleware) {
-          proxyMiddleware = createProxyMiddleware({
-            target: config.target,
-            changeOrigin: config.changeOrigin !== false,
-            ws: config.ws !== false,
-            secure: config.secure !== false,
-            pathRewrite: config.pathRewrite,
+          let proxyMiddleware = self.middlewareCache.get(context);
 
-            onProxyReq: function (proxyReq, req) {
-              proxyReq.setHeader(
-                "Cache-Control",
-                "no-cache, no-store, must-revalidate"
-              );
-              proxyReq.setHeader("Pragma", "no-cache");
-              proxyReq.setHeader("Expires", "0");
+          if (!proxyMiddleware) {
+            // 创建路径过滤器，确保只匹配当前 context 的请求
+            const filter = (pathname, req) => {
+              return pathname.startsWith(context);
+            };
 
-              // 根据 enableLog 控制是否打印日志
-              if (self.enableLog) {
+            proxyMiddleware = createProxyMiddleware(filter, {
+              target: config.target,
+              changeOrigin: config.changeOrigin !== false,
+              ws: config.ws !== false,
+              secure: config.secure !== false,
+              pathRewrite: config.pathRewrite,
+
+              onProxyReq: function (proxyReq, req) {
+                proxyReq.setHeader(
+                  "Cache-Control",
+                  "no-cache, no-store, must-revalidate"
+                );
+                proxyReq.setHeader("Pragma", "no-cache");
+                proxyReq.setHeader("Expires", "0");
+
                 console.log(chalk.gray(`[接口请求] ${req.method} `));
                 console.log(
                   chalk.cyan(`原始路径---------→ ${req.originalUrl}`)
@@ -271,78 +258,36 @@ class ProxyUtil {
                   )
                 );
                 console.log();
-              }
-            },
+              },
 
-            onProxyRes: function (proxyRes) {
-              proxyRes.headers["Cache-Control"] =
-                "no-cache, no-store, must-revalidate, proxy-revalidate";
-              proxyRes.headers["Pragma"] = "no-cache";
-              proxyRes.headers["Expires"] = "0";
-              proxyRes.headers["Surrogate-Control"] = "no-store";
-              proxyRes.headers["X-Proxy-Time"] = Date.now().toString();
-            },
+              onProxyRes: function (proxyRes) {
+                proxyRes.headers["Cache-Control"] =
+                  "no-cache, no-store, must-revalidate, proxy-revalidate";
+                proxyRes.headers["Pragma"] = "no-cache";
+                proxyRes.headers["Expires"] = "0";
+                proxyRes.headers["Surrogate-Control"] = "no-store";
+                proxyRes.headers["X-Proxy-Time"] = Date.now().toString();
+              },
 
-            onError: function (err, req, res) {
-              // 忽略 WebSocket 连接重置错误（这些通常是正常的连接关闭）
-              if (
-                err.code === "ECONNRESET" &&
-                req.headers.upgrade === "websocket"
-              ) {
-                if (self.enableLog) {
-                  console.log(chalk.gray(`[WebSocket] 连接已关闭: ${req.url}`));
-                }
-                return;
-              }
-
-              console.error(
-                chalk.red(`[Dynamic Proxy Error] ${req.url}:`),
-                err.message
-              );
-              if (res && !res.headersSent) {
-                res.writeHead(500, { "Content-Type": "text/plain" });
-                res.end("Proxy Error: " + err.message);
-              }
-            },
-
-            // WebSocket 错误处理
-            onProxyWsError: function (err, req, socket) {
-              // 忽略常见的 WebSocket 连接重置错误
-              if (err.code === "ECONNRESET" || err.code === "EPIPE") {
-                if (self.enableLog) {
-                  console.log(chalk.gray(`[WebSocket] 连接已关闭: ${req.url}`));
-                }
-                return;
-              }
-
-              // 其他 WebSocket 错误才打印
-              if (self.enableLog) {
+              onError: function (err, req, res) {
                 console.error(
-                  chalk.yellow(`[WebSocket Error] ${req.url}:`),
+                  chalk.red(`[Dynamic Proxy Error] ${req.url}:`),
                   err.message
                 );
-              }
-            },
-          });
+                res.writeHead(500, { "Content-Type": "text/plain" });
+                res.end("Proxy Error: " + err.message);
+              },
+            });
 
-          self.middlewareCache.set(context, proxyMiddleware);
+            self.middlewareCache.set(context, proxyMiddleware);
+          }
+
+          return proxyMiddleware(req, res, next);
         }
-
-        return proxyMiddleware(req, res, next);
       }
 
-      // 如果没有匹配到代理配置，直接放行（WebSocket 和普通请求都放行）
       if (!matched) {
-        if (self.enableLog && isWebSocket) {
-          console.log(
-            chalk.blue(`[WebSocket] 不在代理配置中，直接放行: ${req.url}`)
-          );
-        } else {
-          console.log(
-            chalk.blue(`[普通请求] 不在代理配置中，直接放行: ${req.url}`)
-          );
-        }
-        return next();
+        next();
       }
     };
   }
