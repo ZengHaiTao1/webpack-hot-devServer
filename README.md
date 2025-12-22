@@ -1,5 +1,8 @@
 # webpack-hot-devserver
 
+GitHub 仓库：<https://github.com/ZengHaiTao1/webpack-hot-devServer>  
+English README: [README_EN.md](./README_EN.md)
+
 支持运行时修改代理配置且无需重启服务的轻量工具，适用于 webpack-dev-server / Express 等 Node.js 场景。
 
 ## 功能特性
