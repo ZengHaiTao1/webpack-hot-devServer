@@ -8,7 +8,7 @@ English README: [README_EN.md](./README_EN.md)
 ## 功能特性
 
 - ✅ **动态热加载**：监听并自动重载 `proxy.config.js`
-- ✅ **向上查找配置**：从当前工作目录向上寻找层级最高的 `proxy.config.js`
+- ✅ **工作区配置优先**：只读取当前工作区根目录下的 `proxy.config.js`
 - ✅ **中间件缓存**：为每个前缀缓存代理中间件，避免重复创建
 - ✅ **日志与调试**：彩色日志展示原始路径与实际代理路径
 - ✅ **热更新友好**：自动跳过 HMR 请求 (`sockjs-node`、`.hot-update.`、`/__webpack_hmr`)
@@ -22,7 +22,7 @@ npm install webpack-hot-devserver
 
 ## 快速开始
 
-1. 在项目根目录（或任意上层）创建 `proxy.config.js`：
+1. 在当前工作区根目录创建 `proxy.config.js`：
 
 ```javascript
 module.exports = {
@@ -90,7 +90,7 @@ app.listen(8080, () => {
 ## API
 
 - `new ProxyUtil()`
-  - 自动从当前工作目录向上查找层级最高的 `proxy.config.js`
+  - 只读取当前工作区根目录下的 `proxy.config.js`
   - 创建时会立即加载配置并开始监听变更
 - `proxyUtil.getConfig()`
   - 获取当前内存中的代理配置对象

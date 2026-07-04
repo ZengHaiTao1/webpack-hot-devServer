@@ -4,12 +4,27 @@ const uglify = require("gulp-uglify");
 const rename = require("gulp-rename");
 const clean = require("gulp-clean");
 const plumber = require("gulp-plumber");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 
 const paths = {
   src: "src/**/*.js",
   dist: "dist",
-  entry: "src/index.js",
 };
+
+function createBundledEntry() {
+  const entryPath = path.resolve(__dirname, "src/index.js");
+  const tempDir = path.join(os.tmpdir(), "webpack-hot-devserver-build");
+  const tempEntryPath = path.join(tempDir, "build-entry.js");
+
+  let entrySource = fs.readFileSync(entryPath, "utf8");
+
+  fs.mkdirSync(tempDir, { recursive: true });
+  fs.writeFileSync(tempEntryPath, entrySource);
+
+  return tempEntryPath;
+}
 
 // 清理构建目录
 function cleanDist() {
@@ -19,7 +34,7 @@ function cleanDist() {
 // 构建生产版本（压缩）
 function buildProd() {
   return gulp
-    .src(paths.entry)
+    .src(createBundledEntry())
     .pipe(plumber())
     .pipe(babel())
     .pipe(
@@ -72,7 +87,7 @@ function buildProd() {
 // 构建开发版本（不压缩）
 function buildDev() {
   return gulp
-    .src(paths.entry)
+    .src(createBundledEntry())
     .pipe(plumber())
     .pipe(babel())
     .pipe(rename("index.js"))

@@ -8,7 +8,7 @@ Lightweight helper that lets you change proxy config at runtime without restarti
 ## Features
 
 - ✅ **Hot-reload config**: watches and reloads `proxy.config.js`
-- ✅ **Upward config discovery**: finds the top-most `proxy.config.js` from current working directory
+- ✅ **Workspace-local config discovery**: only reads `proxy.config.js` from the current workspace root
 - ✅ **Middleware cache**: caches proxy middleware per prefix to avoid recreation
 - ✅ **Logging & debugging**: colored logs showing original vs proxied paths
 - ✅ **HMR friendly**: skips HMR requests (`sockjs-node`, `.hot-update.`, `/__webpack_hmr`)
@@ -22,7 +22,7 @@ npm install webpack-hot-devserver
 
 ## Quick Start
 
-1. Create `proxy.config.js` (can live in project root or any ancestor directory):
+1. Create `proxy.config.js` in the current workspace root:
 
 ```javascript
 module.exports = {
@@ -90,7 +90,7 @@ app.listen(8080, () => {
 ## API
 
 - `new ProxyUtil()`
-  - Automatically looks upward for the highest-level `proxy.config.js` from `process.cwd()`
+  - Only reads `proxy.config.js` from the current workspace root (`process.cwd()`)
   - Loads config and starts watching on creation
 - `proxyUtil.getConfig()`
   - Returns the current in-memory proxy config
@@ -146,4 +146,3 @@ npm run clean       # clean dist
 ## License
 
 MIT
-

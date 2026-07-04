@@ -12,10 +12,12 @@ specifiers:
   gulp-sourcemaps: ^3.0.0
   gulp-uglify: ^3.0.2
   http-proxy-middleware: ^2.0.6
+  source-map: ^0.6.1
 
 dependencies:
   chalk: registry.npmmirror.com/chalk/4.1.2
   http-proxy-middleware: registry.npmmirror.com/http-proxy-middleware/2.0.9
+  source-map: 0.6.1
 
 devDependencies:
   '@babel/core': registry.npmmirror.com/@babel/core/7.28.5
@@ -29,6 +31,27 @@ devDependencies:
   gulp-uglify: registry.npmmirror.com/gulp-uglify/3.0.2
 
 packages:
+
+  /fsevents/1.2.13:
+    resolution: {integrity: sha512-oWb1Z6mkHIskLzEJ/XWX0srkpkTQ7vaopMQkyaEIoq0fmtFVxOthb8cCxeT+p3ynTdkk/RZwbgG4brR5BeWECw==}
+    engines: {node: '>= 4.0'}
+    os: [darwin]
+    deprecated: Upgrade to fsevents v2 to mitigate potential security issues
+    requiresBuild: true
+    dependencies:
+      bindings: registry.npmmirror.com/bindings/1.5.0
+      nan: registry.npmmirror.com/nan/2.24.0
+    dev: true
+    optional: true
+
+  /source-map/0.5.7:
+    resolution: {integrity: sha512-LbrmJOMUSdEVxIKvdcJzQC+nQhe8FUZQTXQy6+I75skNgn3OoQ0DZA8YnFa7gp8tqtL3KPf1kmo0R5DoApeSGQ==}
+    engines: {node: '>=0.10.0'}
+    dev: true
+
+  /source-map/0.6.1:
+    resolution: {integrity: sha512-UjgapumWlbMhkBgzT7Ykc5YXUT46F0iKu8SGXq0bcwP5dz/h0Plj6enJqjz1Zbq2l5WaqYnrVbwWOWMyF3F47g==}
+    engines: {node: '>=0.10.0'}
 
   registry.npmmirror.com/@babel/code-frame/7.27.1:
     resolution: {integrity: sha512-cjQ7ZlQ0Mv3b47hABuTevyTuYN4i+loJKGeV9flcCgIK37cCXRh+L1bd3iBHlynerhQ7BhCkn2BPbQUL+rGqFg==, registry: http://registry.npm.taobao.org/, tarball: https://registry.npmmirror.com/@babel/code-frame/-/code-frame-7.27.1.tgz}
@@ -1339,7 +1362,7 @@ packages:
       acorn: registry.npmmirror.com/acorn/6.4.2
       normalize-path: registry.npmmirror.com/normalize-path/3.0.0
       postcss: registry.npmmirror.com/postcss/7.0.39
-      source-map: registry.npmmirror.com/source-map/0.6.1
+      source-map: 0.6.1
       through2: registry.npmmirror.com/through2/3.0.2
     dev: true
 
@@ -1939,7 +1962,7 @@ packages:
       readdirp: registry.npmmirror.com/readdirp/2.2.1
       upath: registry.npmmirror.com/upath/1.2.0
     optionalDependencies:
-      fsevents: registry.npmmirror.com/fsevents/1.2.13
+      fsevents: 1.2.13
     transitivePeerDependencies:
       - supports-color
     dev: true
@@ -2118,7 +2141,7 @@ packages:
     version: 3.0.0
     dependencies:
       inherits: registry.npmmirror.com/inherits/2.0.4
-      source-map: registry.npmmirror.com/source-map/0.6.1
+      source-map: 0.6.1
       source-map-resolve: registry.npmmirror.com/source-map-resolve/0.6.0
     dev: true
 
@@ -2699,20 +2722,6 @@ packages:
     version: 1.0.0
     dev: true
 
-  registry.npmmirror.com/fsevents/1.2.13:
-    resolution: {integrity: sha512-oWb1Z6mkHIskLzEJ/XWX0srkpkTQ7vaopMQkyaEIoq0fmtFVxOthb8cCxeT+p3ynTdkk/RZwbgG4brR5BeWECw==, registry: http://registry.npm.taobao.org/, tarball: https://registry.npmmirror.com/fsevents/-/fsevents-1.2.13.tgz}
-    name: fsevents
-    version: 1.2.13
-    engines: {node: '>= 4.0'}
-    os: [darwin]
-    deprecated: Upgrade to fsevents v2 to mitigate potential security issues
-    requiresBuild: true
-    dependencies:
-      bindings: registry.npmmirror.com/bindings/1.5.0
-      nan: registry.npmmirror.com/nan/2.24.0
-    dev: true
-    optional: true
-
   registry.npmmirror.com/function-bind/1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==, registry: http://registry.npm.taobao.org/, tarball: https://registry.npmmirror.com/function-bind/-/function-bind-1.1.2.tgz}
     name: function-bind
@@ -2962,7 +2971,7 @@ packages:
       debug-fabulous: registry.npmmirror.com/debug-fabulous/1.1.0
       detect-newline: registry.npmmirror.com/detect-newline/2.1.0
       graceful-fs: registry.npmmirror.com/graceful-fs/4.2.11
-      source-map: registry.npmmirror.com/source-map/0.6.1
+      source-map: 0.6.1
       strip-bom-string: registry.npmmirror.com/strip-bom-string/1.0.0
       through2: registry.npmmirror.com/through2/2.0.5
     transitivePeerDependencies:
@@ -4117,7 +4126,7 @@ packages:
     engines: {node: '>=6.0.0'}
     dependencies:
       picocolors: registry.npmmirror.com/picocolors/0.2.1
-      source-map: registry.npmmirror.com/source-map/0.6.1
+      source-map: 0.6.1
     dev: true
 
   registry.npmmirror.com/pretty-hrtime/1.0.3:
@@ -4513,7 +4522,7 @@ packages:
       define-property: registry.npmmirror.com/define-property/0.2.5
       extend-shallow: registry.npmmirror.com/extend-shallow/2.0.1
       map-cache: registry.npmmirror.com/map-cache/0.2.2
-      source-map: registry.npmmirror.com/source-map/0.5.7
+      source-map: 0.5.7
       source-map-resolve: registry.npmmirror.com/source-map-resolve/0.5.3
       use: registry.npmmirror.com/use/3.1.1
     transitivePeerDependencies:
@@ -4548,20 +4557,6 @@ packages:
     name: source-map-url
     version: 0.4.1
     deprecated: See https://github.com/lydell/source-map-url#deprecated
-    dev: true
-
-  registry.npmmirror.com/source-map/0.5.7:
-    resolution: {integrity: sha512-LbrmJOMUSdEVxIKvdcJzQC+nQhe8FUZQTXQy6+I75skNgn3OoQ0DZA8YnFa7gp8tqtL3KPf1kmo0R5DoApeSGQ==, registry: http://registry.npm.taobao.org/, tarball: https://registry.npmmirror.com/source-map/-/source-map-0.5.7.tgz}
-    name: source-map
-    version: 0.5.7
-    engines: {node: '>=0.10.0'}
-    dev: true
-
-  registry.npmmirror.com/source-map/0.6.1:
-    resolution: {integrity: sha512-UjgapumWlbMhkBgzT7Ykc5YXUT46F0iKu8SGXq0bcwP5dz/h0Plj6enJqjz1Zbq2l5WaqYnrVbwWOWMyF3F47g==, registry: http://registry.npm.taobao.org/, tarball: https://registry.npmmirror.com/source-map/-/source-map-0.6.1.tgz}
-    name: source-map
-    version: 0.6.1
-    engines: {node: '>=0.10.0'}
     dev: true
 
   registry.npmmirror.com/sparkles/1.0.1:
@@ -5056,7 +5051,7 @@ packages:
     name: vinyl-sourcemaps-apply
     version: 0.2.1
     dependencies:
-      source-map: registry.npmmirror.com/source-map/0.5.7
+      source-map: 0.5.7
     dev: true
 
   registry.npmmirror.com/vinyl/2.2.1:

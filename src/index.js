@@ -15,6 +15,8 @@ const createProxyMiddleware =
 class ProxyUtil {
   proxyConfig = {};
   watchTimer = null;
+  watchRetryTimer = null;
+  watcher = null;
   configPath = null;
   middlewareCache = new Map();
 
@@ -25,39 +27,108 @@ class ProxyUtil {
   }
 
   /**
-   * 寻找项目根目录下的 proxy.config.js。
-   * 会从当前工作目录一路向上查找，返回层级最高的那一个。
+   * 仅使用当前工作区根目录下的 proxy.config.js。
    */
   resolveProjectProxyConfig() {
-    let currentDir = process.cwd();
-    let topMostConfig = null;
-
-    while (true) {
-      const candidate = path.join(currentDir, "proxy.config.js");
-      if (fs.existsSync(candidate)) {
-        topMostConfig = candidate;
-      }
-
-      const parentDir = path.dirname(currentDir);
-      if (parentDir === currentDir) {
-        break;
-      }
-      currentDir = parentDir;
+    const candidate = path.join(process.cwd(), "proxy.config.js");
+    if (fs.existsSync(candidate)) {
+      return candidate;
     }
 
-    if (topMostConfig) {
-      return topMostConfig;
+    throw new Error(`当前工作区未找到 proxy.config.js 文件: ${candidate}`);
+  }
+
+  isPlainObject(value) {
+    return Object.prototype.toString.call(value) === "[object Object]";
+  }
+
+  validateProxyConfig(config) {
+    if (!this.isPlainObject(config)) {
+      throw new Error("proxy.config.js 必须导出对象");
     }
 
-    // 保持与原有行为一致，抛出明确错误提示
-    throw new Error("未找到项目根目录的 proxy.config.js 文件");
+    Object.keys(config).forEach((context) => {
+      const rule = config[context];
+
+      if (!this.isPlainObject(rule)) {
+        throw new Error(`代理配置 ${context} 必须是对象`);
+      }
+
+      if (typeof rule.target !== "string" || !rule.target.trim()) {
+        throw new Error(`代理配置 ${context} 缺少有效的 target`);
+      }
+
+      if (
+        rule.pathRewrite !== undefined &&
+        !this.isPlainObject(rule.pathRewrite)
+      ) {
+        throw new Error(`代理配置 ${context} 的 pathRewrite 必须是对象`);
+      }
+    });
+  }
+
+  scheduleWatchRetry() {
+    if (this.watchRetryTimer) {
+      return;
+    }
+
+    this.watchRetryTimer = setTimeout(() => {
+      this.watchRetryTimer = null;
+      this.watchConfigFile();
+    }, 200);
+  }
+
+  includesHeaderToken(headerValue, token) {
+    if (Array.isArray(headerValue)) {
+      return headerValue.some((value) => this.includesHeaderToken(value, token));
+    }
+
+    if (typeof headerValue !== "string") {
+      return false;
+    }
+
+    return headerValue
+      .toLowerCase()
+      .split(",")
+      .some((value) => value.trim() === token);
+  }
+
+  isWebSocketUpgradeRequest(req) {
+    return (
+      this.includesHeaderToken(req.headers.upgrade, "websocket") ||
+      this.includesHeaderToken(req.headers.connection, "upgrade")
+    );
+  }
+
+  isHmrRequest(requestUrl) {
+    return (
+      requestUrl.includes("sockjs-node") ||
+      requestUrl.includes(".hot-update.") ||
+      this.matchesContext(requestUrl, "/__webpack_hmr")
+    );
+  }
+
+  sendProxyError(res, message) {
+    if (
+      !res ||
+      typeof res.writeHead !== "function" ||
+      typeof res.end !== "function" ||
+      res.headersSent
+    ) {
+      return;
+    }
+
+    res.writeHead(500, { "Content-Type": "text/plain" });
+    res.end("Proxy Error: " + message);
   }
 
   loadConfig() {
     try {
       if (fs.existsSync(this.configPath)) {
         delete require.cache[require.resolve(this.configPath)];
-        this.proxyConfig = require(this.configPath);
+        const nextConfig = require(this.configPath);
+        this.validateProxyConfig(nextConfig);
+        this.proxyConfig = nextConfig;
 
         if (this.middlewareCache) {
           this.middlewareCache.clear();
@@ -65,31 +136,46 @@ class ProxyUtil {
 
         console.log(chalk.green("✓ 代理配置加载成功"));
         console.log(chalk.cyan("当前代理配置:"), this.proxyConfig);
+        return true;
       } else {
         throw new Error(this.configPath + "如果不配置文件不存在");
       }
     } catch (error) {
       console.error(chalk.red("✗ 加载代理配置失败:"), error.message);
+      return false;
     }
   }
 
   watchConfigFile() {
     try {
-      fs.watch(this.configPath, (eventType) => {
-        if (eventType === "change") {
+      clearTimeout(this.watchRetryTimer);
+      this.watchRetryTimer = null;
+
+      if (this.watcher) {
+        this.watcher.close();
+        this.watcher = null;
+      }
+
+      this.watcher = fs.watch(this.configPath, (eventType) => {
+        if (eventType === "change" || eventType === "rename") {
           clearTimeout(this.watchTimer);
           this.watchTimer = setTimeout(() => {
             console.log(
               chalk.yellow("\n⚡ 检测到代理配置文件变化，正在重新加载...")
             );
-            this.loadConfig();
-            console.log(chalk.green("✓ 代理配置已更新，无需重启服务!\n"));
+            const isReloaded = this.loadConfig();
+            this.watchConfigFile();
+
+            if (isReloaded) {
+              console.log(chalk.green("✓ 代理配置已更新，无需重启服务!\n"));
+            }
           }, 100);
         }
       });
       console.log(chalk.blue("👀 正在监听代理配置文件变化..."));
     } catch (error) {
       console.error(chalk.red("✗ 监听配置文件失败:"), error.message);
+      this.scheduleWatchRetry();
     }
   }
 
@@ -97,6 +183,50 @@ class ProxyUtil {
     return this.proxyConfig;
   }
 
+  getSortedContexts(config = this.proxyConfig) {
+    return Object.keys(config).sort((left, right) => right.length - left.length);
+  }
+
+  getRequestUrl(req) {
+    return req.originalUrl || req.url || "/";
+  }
+
+  logProxyRequest(req, actualUrl) {
+    console.log(chalk.gray(`[接口请求] ${req.method} `));
+    console.log(chalk.cyan(`原始路径---------→ ${this.getRequestUrl(req)}`));
+    console.log(chalk.green(`实际路径---------→ ${actualUrl}`));
+
+    console.log();
+  }
+
+  matchesContext(requestUrl, context) {
+    if (context === "/") {
+      return requestUrl.startsWith("/");
+    }
+
+    if (!requestUrl.startsWith(context)) {
+      return false;
+    }
+
+    if (requestUrl.length === context.length) {
+      return true;
+    }
+
+    const nextChar = requestUrl.charAt(context.length);
+    return nextChar === "/" || nextChar === "?" || nextChar === "#";
+  }
+
+  close() {
+    clearTimeout(this.watchTimer);
+    clearTimeout(this.watchRetryTimer);
+
+    if (this.watcher) {
+      this.watcher.close();
+      this.watcher = null;
+    }
+
+    this.watchRetryTimer = null;
+  }
   createProxyConfig() {
     const proxyConfig = {};
     const self = this;
@@ -153,13 +283,7 @@ class ProxyUtil {
           );
           proxyReq.setHeader("Pragma", "no-cache");
           proxyReq.setHeader("Expires", "0");
-
-          console.log(chalk.gray(`[接口请求] ${req.method} `));
-          console.log(chalk.cyan(`原始路径---------→ ${req.originalUrl}`));
-          console.log(
-            chalk.green(`实际路径---------→ ${target}${proxyReq.path}`)
-          );
-          console.log();
+          self.logProxyRequest(req, `${target}${proxyReq.path}`);
         },
 
         onProxyRes: function (proxyRes, req, res) {
@@ -174,6 +298,7 @@ class ProxyUtil {
 
         onError: function (err, req, res) {
           console.error(chalk.red(`[Proxy Error] ${req.url}:`), err.message);
+          self.sendProxyError(res, err.message);
         },
       };
     });
@@ -189,26 +314,21 @@ class ProxyUtil {
 
     return function (req, res, next) {
       // 忽略热更新请求
-      if (
-        req.url.includes("sockjs-node") ||
-        req.url.includes(".hot-update.") ||
-        req.url === "/__webpack_hmr"
-      ) {
+      if (self.isHmrRequest(req.url)) {
         return next();
       }
 
       // 检查是否是 WebSocket 升级请求
-      const isWebSocketUpgrade =
-        req.headers.upgrade === "websocket" ||
-        req.headers.connection?.toLowerCase().includes("upgrade");
+      const isWebSocketUpgrade = self.isWebSocketUpgradeRequest(req);
 
       const currentConfig = self.getConfig();
       let matched = false;
+      const contexts = self.getSortedContexts(currentConfig);
 
       // 对于 WebSocket 请求，如果不在代理配置中，直接放行（让 webpack-dev-server 处理）
       if (isWebSocketUpgrade) {
-        for (const context of Object.keys(currentConfig)) {
-          if (req.url.startsWith(context)) {
+        for (const context of contexts) {
+          if (self.matchesContext(req.url, context)) {
             matched = true;
             break;
           }
@@ -220,8 +340,8 @@ class ProxyUtil {
         }
       }
 
-      for (const context of Object.keys(currentConfig)) {
-        if (req.url.startsWith(context)) {
+      for (const context of contexts) {
+        if (self.matchesContext(req.url, context)) {
           matched = true;
           const config = currentConfig[context];
 
@@ -229,8 +349,8 @@ class ProxyUtil {
 
           if (!proxyMiddleware) {
             // 创建路径过滤器，确保只匹配当前 context 的请求
-            const filter = (pathname, req) => {
-              return pathname.startsWith(context);
+            const filter = (pathname) => {
+              return self.matchesContext(pathname, context);
             };
 
             proxyMiddleware = createProxyMiddleware(filter, {
@@ -247,17 +367,7 @@ class ProxyUtil {
                 );
                 proxyReq.setHeader("Pragma", "no-cache");
                 proxyReq.setHeader("Expires", "0");
-
-                console.log(chalk.gray(`[接口请求] ${req.method} `));
-                console.log(
-                  chalk.cyan(`原始路径---------→ ${req.originalUrl}`)
-                );
-                console.log(
-                  chalk.green(
-                    `实际路径---------→ ${config.target}${proxyReq.path}`
-                  )
-                );
-                console.log();
+                self.logProxyRequest(req, `${config.target}${proxyReq.path}`);
               },
 
               onProxyRes: function (proxyRes) {
@@ -274,8 +384,7 @@ class ProxyUtil {
                   chalk.red(`[Dynamic Proxy Error] ${req.url}:`),
                   err.message
                 );
-                res.writeHead(500, { "Content-Type": "text/plain" });
-                res.end("Proxy Error: " + err.message);
+                self.sendProxyError(res, err.message);
               },
             });
 

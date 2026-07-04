@@ -1,6 +1,6 @@
 {
   "name": "webpack-hot-devserver",
-  "version": "1.0.6",
+  "version": "1.0.8",
   "description": "动态代理配置工具，支持运行时修改代理配置，无需重启服务",
   "main": "dist/index.js",
   "files": [
@@ -8,6 +8,7 @@
     "README.md"
   ],
   "scripts": {
+    "test": "node test/run-tests.js",
     "build": "gulp build",
     "build:dev": "gulp build:dev",
     "watch": "gulp watch",
